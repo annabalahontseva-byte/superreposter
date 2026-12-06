@@ -118,5 +118,6 @@ export default withProvider<InstagramDto>({
   CustomPreviewComponent: InstagramPreview,
   dto: InstagramDto,
   maximumCharacters: 2200,
-  comments: 'no-media'
+  // Reposter does not offer comments: the comments permission is not requested.
+  comments: false,
 });
