@@ -138,7 +138,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                           </div>
                           <TopMenu />
                           <a
-                            href="https://github.com/annabalahontseva-byte/reposter-approval"
+                            href="https://github.com/annabalahontseva-byte/superreposter"
                             target="_blank"
                             rel="noreferrer"
                             className="text-[10px] text-center underline text-textItemBlur hover:text-newTextColor"

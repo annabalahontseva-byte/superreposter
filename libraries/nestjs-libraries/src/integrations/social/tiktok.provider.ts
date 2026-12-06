@@ -24,6 +24,7 @@ import { createReadStream } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
 @Rules(
   [
@@ -440,6 +441,42 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  // Creator info for the post editor, as TikTok's Content Sharing Guidelines
+  // require: nickname, allowed privacy levels, interactions the creator has
+  // disabled, max video length, and whether the creator can post right now.
+  @DashboardFunction()
+  async creatorInfo(accessToken: string) {
+    try {
+      const body = await (
+        await fetch(
+          'https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              Authorization: `Bearer ${accessToken}`,
+            },
+          }
+        )
+      ).json();
+      const errorCode = body?.error?.code;
+      return {
+        ok: !errorCode || errorCode === 'ok',
+        errorCode: errorCode && errorCode !== 'ok' ? errorCode : undefined,
+        nickname: body?.data?.creator_nickname,
+        username: body?.data?.creator_username,
+        avatar: body?.data?.creator_avatar_url,
+        privacyLevelOptions: body?.data?.privacy_level_options,
+        commentDisabled: !!body?.data?.comment_disabled,
+        duetDisabled: !!body?.data?.duet_disabled,
+        stitchDisabled: !!body?.data?.stitch_disabled,
+        maxVideoPostDurationSec: body?.data?.max_video_post_duration_sec,
+      };
+    } catch (err) {
+      return { ok: false, errorCode: 'request_failed' };
+    }
+  }
+
   // Single status check for a publish_id, no loops and no timers: `post` returns
   // a `pending` PostResponse right after the upload, and the post workflow polls
   // this method with durable timers, so a stuck/retried check can never re-run
@@ -575,8 +612,9 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
             ? { title: firstPost.message }
             : {}),
           ...(isPhoto ? { description: firstPost.message } : {}),
-          privacy_level:
-            firstPost.settings.privacy_level || 'PUBLIC_TO_EVERYONE',
+          // TikTok's Content Sharing Guidelines forbid a default privacy level:
+          // the user must pick one. Never fall back to public.
+          privacy_level: firstPost.settings.privacy_level || 'SELF_ONLY',
           ...(isPhoto
             ? {}
             : { disable_duet: !this.assetBoolean(firstPost.settings.duet) }),
@@ -593,12 +631,13 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
                   firstPost.settings.video_made_with_ai
                 ),
               }),
-          brand_content_toggle: this.assetBoolean(
-            firstPost.settings.brand_content_toggle
-          ),
-          brand_organic_toggle: this.assetBoolean(
-            firstPost.settings.brand_organic_toggle
-          ),
+          // The brand toggles only count while "Disclose video content" is on.
+          brand_content_toggle:
+            firstPost.settings.disclose !== false &&
+            this.assetBoolean(firstPost.settings.brand_content_toggle),
+          brand_organic_toggle:
+            firstPost.settings.disclose !== false &&
+            this.assetBoolean(firstPost.settings.brand_organic_toggle),
           ...(isPhoto
             ? {
                 auto_add_music: firstPost.settings.autoAddMusic === 'yes',
