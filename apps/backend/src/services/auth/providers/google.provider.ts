@@ -8,10 +8,20 @@ import {
 const defaultRedirect = () =>
   `${process.env.FRONTEND_URL}/integrations/social/youtube`;
 
+// Sign-in with Google can use its own OAuth client (email + profile only), so
+// signing in to Reposter and connecting a YouTube channel are separate Google
+// apps. Without GOOGLE_LOGIN_CLIENT_ID it falls back to the YouTube client.
+const loginClientId = () =>
+  process.env.GOOGLE_LOGIN_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID;
+const loginClientSecret = () =>
+  process.env.GOOGLE_LOGIN_CLIENT_ID
+    ? process.env.GOOGLE_LOGIN_CLIENT_SECRET
+    : process.env.YOUTUBE_CLIENT_SECRET;
+
 const makeClient = (redirectUri: string) =>
   new google.auth.OAuth2({
-    clientId: process.env.YOUTUBE_CLIENT_ID,
-    clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+    clientId: loginClientId(),
+    clientSecret: loginClientSecret(),
     redirectUri,
   });
 
