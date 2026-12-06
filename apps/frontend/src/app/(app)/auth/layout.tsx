@@ -27,7 +27,7 @@ export default async function AuthLayout({
             <LogoTextComponent />
             <div className="flex">{children}</div>
             <a
-              href="https://github.com/annabalahontseva-byte/reposter-approval"
+              href="https://github.com/annabalahontseva-byte/superreposter"
               target="_blank"
               rel="noreferrer"
               className="text-[12px] underline text-center opacity-70"

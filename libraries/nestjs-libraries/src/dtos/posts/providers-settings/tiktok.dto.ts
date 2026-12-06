@@ -1,5 +1,6 @@
 import {
-  IsBoolean, ValidateIf, IsIn, IsString, MaxLength, IsOptional, IsDefined, IsNumber, Min, Max, ValidateNested
+  IsBoolean, ValidateIf, IsIn, IsString, MaxLength, IsOptional, IsDefined, IsNumber, Min, Max, ValidateNested,
+  Validate, ValidatorConstraint, ValidatorConstraintInterface, ValidationArguments
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { JSONSchema } from 'class-validator-jsonschema';
@@ -68,6 +69,33 @@ export class TikTokLocation {
 // them (its Content Posting API has no music_sound_info / location fields).
 // Fields stay required here (existing clients depend on it); the constraints are
 // documented, not enforced.
+// TikTok Content Sharing Guidelines: when "Disclose video content" is on, the
+// user must say whether it promotes their own brand, a third party, or both.
+@ValidatorConstraint({ name: 'tiktokDisclosureChosen' })
+class TikTokDisclosureChosen implements ValidatorConstraintInterface {
+  validate(_: unknown, args: ValidationArguments) {
+    const o = args.object as any;
+    if (o?.content_posting_method === 'UPLOAD' || !o?.disclose) return true;
+    return !!(o.brand_organic_toggle || o.brand_content_toggle);
+  }
+  defaultMessage() {
+    return 'You need to indicate if your content promotes yourself, a third party, or both.';
+  }
+}
+
+// Branded content cannot be posted with "Only me" visibility.
+@ValidatorConstraint({ name: 'tiktokBrandedNotPrivate' })
+class TikTokBrandedNotPrivate implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments) {
+    const o = args.object as any;
+    const branded = o?.disclose !== false && !!o?.brand_content_toggle;
+    return !(branded && value === 'SELF_ONLY');
+  }
+  defaultMessage() {
+    return 'Branded content visibility cannot be set to private.';
+  }
+}
+
 export class TikTokDto {
   @ValidateIf((p) => p.title)
   @MaxLength(90)
@@ -77,12 +105,18 @@ export class TikTokDto {
   })
   title: string;
 
-  @IsIn([
-    'PUBLIC_TO_EVERYONE',
-    'MUTUAL_FOLLOW_FRIENDS',
-    'FOLLOWER_OF_CREATOR',
-    'SELF_ONLY',
-  ])
+  // No default: TikTok requires the user to choose the privacy level manually.
+  @ValidateIf((o) => o.content_posting_method !== 'UPLOAD')
+  @IsIn(
+    [
+      'PUBLIC_TO_EVERYONE',
+      'MUTUAL_FOLLOW_FRIENDS',
+      'FOLLOWER_OF_CREATOR',
+      'SELF_ONLY',
+    ],
+    { message: 'Choose who can see this video.' }
+  )
+  @Validate(TikTokBrandedNotPrivate)
   @IsString()
   @JSONSchema({
     description:
@@ -140,11 +174,28 @@ export class TikTokDto {
   video_made_with_ai: boolean;
 
   @IsBoolean()
+  @Validate(TikTokDisclosureChosen)
   @JSONSchema({
     description:
       'Applied only when content_posting_method=DIRECT_POST. Ignored by TikTok on UPLOAD.',
   })
   brand_organic_toggle: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  @JSONSchema({
+    description:
+      '"Disclose video content" switch. When true, brand_organic_toggle and/or brand_content_toggle must be true. When false, both brand toggles are ignored.',
+  })
+  disclose?: boolean;
+
+  // Set by the post editor when TikTok's creator info says this post cannot be
+  // published (video longer than the account allows, or the account cannot
+  // post right now). Holds the reason shown to the user; empty when OK.
+  @IsOptional()
+  @IsString()
+  @MaxLength(0, { message: (args: ValidationArguments) => String(args.value) })
+  publish_block?: string;
 
   @Type(() => TikTokMusic)
   @ValidateNested()
