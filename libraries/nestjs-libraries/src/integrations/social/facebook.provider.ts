@@ -38,6 +38,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     'pages_read_engagement',
     'pages_manage_posts',
     'business_management',
+    'read_insights',
   ];
 
   override maxConcurrentJob = 500; // Facebook has reasonable rate limits
