@@ -879,8 +879,14 @@ export class IntegrationRepository {
         id,
         organizationId: org,
       },
+      // The privacy policy promises that access tokens are deleted on
+      // disconnect. The row stays for the post history; connecting the channel
+      // again stores new credentials (createOrUpdateIntegration).
       data: {
         deletedAt: new Date(),
+        token: createHash('md5').update(id).digest('hex'),
+        refreshToken: null,
+        customInstanceDetails: null,
       },
     });
   }
